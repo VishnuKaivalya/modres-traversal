@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot exploration walks</title>
-<meta name="claude:search" content="An animated floor plan where a robot explores a flat room by room. Pick a plan and an exploration policy, then play or step through the walk to see which rooms the robot has visited, which it can see through open passages and which are hidden behind doors. A progress bar marks the 25, 50 and 75 percent snapshots, any of thousands of plans can be looked up by id, and a section below explains each stage of the walk.">
+<meta name="claude:search" content="An animated floor plan where a robot explores a flat room by room. Pick a plan and an exploration policy, then play or step through the walk to see which rooms the robot has visited, which it can see through open passages and which are hidden behind doors. A progress bar marks the 25, 50 and 75 percent snapshots, seeds can be switched, any of thousands of plans can be looked up by id, and a section below explains each stage of the walk.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -61,6 +61,7 @@ ol li.now{outline:3px solid var(--y)}
 .steps h3{margin:0 0 6px;font-size:17px;font-weight:700}
 .steps p{margin:0;font-size:15px}
 .small{font-size:14px;color:var(--mut);max-width:70ch}
+#same{margin:0 0 10px}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
@@ -68,7 +69,7 @@ ol li.now{outline:3px solid var(--y)}
 <main>
 <header>
 <div><h1>How the robot explores a flat</h1>
-<p>Every benchmark plan, walked by the exploration simulator (<code>simulator/explore.py</code>, seed 0).</p></div>
+<p>Every benchmark plan, walked by the exploration simulator (<code>simulator/explore.py</code>) with the seeds training uses.</p></div>
 </header>
 
 <div class="grid">
@@ -95,6 +96,9 @@ ol li.now{outline:3px solid var(--y)}
 <div class="chips" id="plans"></div>
 <div class="lab">Policy: how the robot picks the next room</div>
 <div class="chips" id="pols"></div>
+<div class="lab">Seed <span id="split"></span></div>
+<div class="chips" id="seeds"></div>
+<p id="same" class="small"></p>
 <div id="head"></div>
 <p id="why"></p>
 <div class="bar" id="bar"><i id="fill"></i></div>
@@ -115,7 +119,10 @@ ol li.now{outline:3px solid var(--y)}
 <div><h3>4. Take snapshots</h3><p>The bar counts known rooms (visited + seen). When the share is closest to 25 %, 50 % and 75 %, the simulator saves a snapshot. Each snapshot becomes one training example: the known part of the plan is the input, the true types of the "?" rooms are the answers.</p></div>
 <div><h3>5. Repeat on every plan</h3><p>The same walk runs on all benchmark plans and all three policies. That gives the models thousands of examples of "half-explored flat → what's behind the doors".</p></div>
 </div>
-<p class="small">Room types: living, bedroom, bathroom, kitchen. Ties in "nearest first" (several rooms equally far) are broken in a seeded random order, so a walk is the same every time you open it.</p>
+<h2>Seeds</h2>
+<p class="lead">Every random choice in a walk comes from a random number generator started from the plan id and a <b>seed</b>, so the same seed always gives the same walk. What a seed changes depends on the policy: with <b>nearest first</b> only the order of rooms that are equally far from the front door, with <b>random</b> the whole walk, with <b>door first</b> only ties. Different seeds often give the same walk; the page says which ones do.</p>
+<p class="lead">Training splits the plans 70 / 15 / 15 into train, validation and test (split seed 0). It walks each train plan with seeds 10000 to 10004, each validation plan with 20000 to 20002 and each test plan with 30000 to 30002. For every plan the page offers those seeds, plus seed 0.</p>
+<p class="small">Room types: living, bedroom, bathroom, kitchen.</p>
 </section>
 </main>
 
@@ -129,7 +136,7 @@ random:["Random","Any room it can walk into next, picked at random."],
 door_first:["Door first","Rooms behind a closed door before rooms already seen through a passage, since opening a door teaches it more."]};
 const $=id=>document.getElementById(id);
 const svg=$("svg"),NS="http://www.w3.org/2000/svg";
-let plan=null,pol="bfs",step=0,timer=null,anim=null;
+let plan=null,pol="bfs",seed=0,step=0,timer=null,anim=null;
 let saved={};try{saved=JSON.parse(localStorage.getItem("walk-sel")||"{}")}catch(e){}
 if(POL[saved.pol])pol=saved.pol;
 
@@ -162,7 +169,7 @@ function waypoints(seq){
 function legs(W){const o=[];for(let i=1;i<=step;i++){const s=new Set(W.order.slice(0,i+1));o.push(route(W.order[i-1],W.order[i],s))}return o}
 
 function draw(robotAt){
-  const W=plan.walks[pol],st=W.steps[step];
+  const W=cur(),st=W.steps[step];
   const vis=new Set(W.order.slice(0,step+1)),seen=new Set(st.seen),door=new Set(st.door);
   const known=r=>vis.has(r)||seen.has(r);
   svg.replaceChildren();
@@ -209,7 +216,7 @@ function draw(robotAt){
 }
 
 function text(){
-  const W=plan.walks[pol],st=W.steps[step],n=plan.rooms.length;
+  const W=cur(),st=W.steps[step],n=plan.rooms.length;
   const r=W.order[step],known=step+1+st.seen.length;
   if(step===0)$("head").textContent=`Starts in the ${NAMES[plan.rooms[r].t]} at the front door`;
   else{
@@ -232,7 +239,7 @@ function text(){
 const still=matchMedia("(prefers-reduced-motion: reduce)");
 function go(s,animate){
   if(!plan)return;
-  const W=plan.walks[pol];s=Math.max(0,Math.min(W.order.length-1,s));
+  const W=cur();s=Math.max(0,Math.min(W.order.length-1,s));
   if(anim){cancelAnimationFrame(anim);anim=null}
   const from=step;step=s;text();
   if(!animate||s!==from+1||still.matches){draw();return}
@@ -250,17 +257,30 @@ function stop(){clearInterval(timer);timer=null;if(plan)text()}
 function play(){
   if(!plan)return;
   if(timer){stop();return}
-  const W=plan.walks[pol];if(step>=W.order.length-1)go(0);
-  timer=setInterval(()=>{if(step>=plan.walks[pol].order.length-1){stop();return}go(step+1,true)},1700);
+  const W=cur();if(step>=W.order.length-1)go(0);
+  timer=setInterval(()=>{if(step>=cur().order.length-1){stop();return}go(step+1,true)},1700);
   text();
+}
+const runOf=()=>plan.walks[pol].seeds.find(s=>s[0]===seed)[1];
+const cur=()=>plan.walks[pol].runs[runOf()];
+function seedChips(){
+  const S=plan.walks[pol].seeds,sp=plan.split==="val"?"validation":plan.split;
+  $("split").textContent=`(plan ${plan.id} is a ${sp} plan)`;
+  $("seeds").innerHTML=S.map(([s])=>`<button data-s="${s}" aria-pressed="${s===seed}">${s}</button>`).join("");
+  const same=S.filter(([s,r])=>r===runOf()&&s!==seed).map(([s])=>s);
+  const k=new Set(S.map(x=>x[1])).size;
+  $("same").textContent=`Seed 0 is the demo walk; the others are the ${sp} walks gnn/train.py makes for this plan. `+
+    `With this policy the ${S.length} seeds give ${k} different walk${k>1?"s":""}`+(same.length?`; seed ${seed} walks the same as ${same.join(", ")}.`:".");
 }
 function chips(){
   const i=IDX.findIndex(e=>e[0]===plan.id),pv=IDX[(i-1+IDX.length)%IDX.length],nx=IDX[(i+1)%IDX.length];
   $("plans").innerHTML=`<button data-p="${pv[0]}" aria-label="Previous plan">‹ ${pv[0]}</button><button aria-pressed="true">Plan ${plan.id} · ${plan.rooms.length} rooms</button><button data-p="${nx[0]}" aria-label="Next plan">${nx[0]} ›</button>`+
     FEAT.filter(f=>f!==plan.id).map(f=>`<button data-p="${f}">${f}</button>`).join("");
   $("pols").innerHTML=Object.keys(POL).map(k=>`<button data-k="${k}" aria-pressed="${k===pol}">${POL[k][0]}</button>`).join("");
+  seedChips();
 }
 function remember(){try{localStorage.setItem("walk-sel",JSON.stringify({p:plan.id,pol}))}catch(e){}}
+$("seeds").addEventListener("click",e=>{const b=e.target.closest("button[data-s]");if(!b)return;seed=+b.dataset.s;stop();chips();go(0)});
 async function show(id){
   const e=IDX.find(x=>x[0]===id);
   if(!e){$("msg").textContent=`No plan ${id} in the benchmark set.`;return}
@@ -270,6 +290,7 @@ async function show(id){
     if(!cache.has(k)){const r=await fetch(`data/c${k}.json`);if(!r.ok)throw new Error(r.status);cache.set(k,await r.json())}
   }catch(err){$("msg").textContent="Could not load that plan. Check the connection and try again.";return}
   plan=cache.get(k).find(p=>p.id===id);$("msg").textContent="";$("pid").value="";
+  if(!plan.walks[pol].seeds.some(s=>s[0]===seed))seed=0;
   setup();chips();remember();go(0);
   if(location.hash!=="#plan-"+id)history.replaceState(null,"","#plan-"+id);
 }
