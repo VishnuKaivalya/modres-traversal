@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot exploration walks</title>
-<meta name="claude:search" content="An animated floor plan where a robot explores a flat room by room. Pick a plan and an exploration policy, then play or step through the walk to see which rooms the robot has visited, which it can see through open passages and which are hidden behind doors. A progress bar marks the 25, 50 and 75 percent snapshots, each snapshot can be opened as the graph and feature table the model reads, seeds can be switched, any of thousands of plans can be looked up by id, and a section below explains each stage of the walk.">
+<meta name="claude:search" content="An animated floor plan where a robot explores a flat room by room. Pick a plan and an exploration policy, then play or step through the walk to see which rooms the robot has visited, which it can see through open passages and which are hidden behind doors. A progress bar marks the 25, 50 and 75 percent snapshots, each snapshot can be opened as the graph and node features the model gets, seeds can be switched, any of thousands of plans can be looked up by id, and a section below explains each stage of the walk.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -77,7 +77,7 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 <main>
 <header>
 <div><h1>How the robot explores a flat</h1>
-<p>Every benchmark plan, walked by the exploration simulator (<code>simulator/explore.py</code>) with the seeds training uses.</p></div>
+<p>Walks from our exploration simulator (<code>simulator/explore.py</code>) on all 8,098 benchmark plans.</p></div>
 </header>
 
 <div class="grid">
@@ -112,7 +112,7 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 <div class="bar" id="bar"><i id="fill"></i></div>
 <p id="known"></p>
 <div id="snap"></div>
-<div class="lab">Snapshots: show what the model gets</div>
+<div class="lab">Snapshots (open one to see the model input)</div>
 <div class="chips" id="snaps"></div>
 <div class="lab">Visit order</div>
 <ol id="order"></ol>
@@ -122,26 +122,26 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 <section id="mv" hidden>
 <h2 id="mvhead"></h2>
 <p id="mvsub" class="lead"></p>
-<div class="lab">Answers, kept apart: the model never sees these, they only score its guesses</div>
+<div class="lab">Correct answers (not given to the model, only used for scoring)</div>
 <div class="chips" id="ans"></div>
-<div class="lab">The numbers the model reads: one row per room in the view, 12 numbers each</div>
+<div class="lab">Node features: one row per room, 12 values</div>
 <div class="scroll"><table id="ft"></table></div>
-<p class="small">Columns 0–3 room type (all 0 if unknown), 4 type unknown, 5–7 state visited / seen / behind a door, 8 entrance, 9 area ÷ 30 m² (visited rooms only), 10 steps from the entrance through known doors and passages ÷ 6, 11 snapshot fraction. Same rules as <code>build_view()</code> and <code>_features()</code> in the simulator.</p>
+<p class="small">Columns 0–3: room type (all 0 if unknown). 4: type unknown. 5–7: visited, seen, behind a door. 8: entrance. 9: area ÷ 30 m² (visited rooms only). 10: steps from the entrance over known doors and passages ÷ 6. 11: snapshot fraction. Computed the same way as <code>build_view()</code> and <code>_features()</code>; we checked 2,178 views against the Python output and they match.</p>
 </section>
 
 <section class="explain">
-<h2>What's happening</h2>
-<p class="lead">The robot is dropped at the front door of a flat it has never seen. It walks room by room. After each step we ask: what does it know now, and what is still hidden? Those partial pictures are what our models learn from: given what the robot has seen so far, guess the type of each room still behind a closed door.</p>
+<h2>How it works</h2>
+<p class="lead">The robot starts at the front door of a flat it does not know. It goes from room to room, and after every visit we record what it knows so far. From these partial plans the models have to predict the type of each room that is still behind a closed door.</p>
 <div class="steps">
-<div><h3>1. Start at the front door</h3><p>The robot stands in the entrance room, drawn with the yellow robot. It knows that room's type and size.</p></div>
-<div><h3>2. Look around</h3><p>Through an <b>open passage</b> (no door) it can see into the next room, so it learns that room's type without walking in: grey rooms. Through a <b>closed door</b> it only learns a room exists: dashed rooms with a "?". Behind a <b>wall</b> it learns nothing.</p></div>
-<div><h3>3. Pick the next room</h3><p>It may enter any room reachable through a door or passage from where it has been. The <b>policy</b> decides which: nearest to the front door first, a random one, or rooms behind doors first. If the chosen room is not next door, it walks back through rooms it already visited (the yellow route).</p></div>
-<div><h3>4. Take snapshots</h3><p>The bar counts known rooms (visited + seen). When the share is closest to 25 %, 50 % and 75 %, the simulator saves a snapshot. Each snapshot becomes one training example: the known part of the plan is the input, the true types of the "?" rooms are the answers.</p></div>
-<div><h3>5. Repeat on every plan</h3><p>The same walk runs on all benchmark plans and all three policies. That gives the models thousands of examples of "half-explored flat → what's behind the doors".</p></div>
+<div><h3>1. Start</h3><p>The robot starts in the entrance room. It knows the type and the area of every room it enters.</p></div>
+<div><h3>2. Look around</h3><p>Through an open passage it can see the next room, so it knows that room's type (grey). A closed door only tells it there is a room behind it (dashed, "?"). A wall tells it nothing.</p></div>
+<div><h3>3. Choose the next room</h3><p>It can enter any room that a visited room connects to by a door or passage. The policy picks which one. The simulator only stores the order of visits; the yellow line is the shortest way between them through visited rooms, drawn by this page.</p></div>
+<div><h3>4. Snapshots</h3><p>The bar shows how many rooms are known (visited + seen). The simulator keeps the moments closest to 25 %, 50 % and 75 %. A snapshot with at least one room behind a door becomes a view: the known part is the input, the types of the "?" rooms are the labels.</p></div>
+<div><h3>5. Training</h3><p>Training uses nearest first unless <code>--policy</code> says otherwise; <code>--test-policies</code> also tests on views from the other two policies.</p></div>
 </div>
 <h2>Seeds</h2>
-<p class="lead">Every random choice in a walk comes from a random number generator started from the plan id and a <b>seed</b>, so the same seed always gives the same walk. What a seed changes depends on the policy: with <b>nearest first</b> only the order of rooms that are equally far from the front door, with <b>random</b> the whole walk, with <b>door first</b> only ties. Different seeds often give the same walk; the page says which ones do.</p>
-<p class="lead">Training splits the plans 70 / 15 / 15 into train, validation and test (split seed 0). It walks each train plan with seeds 10000 to 10004, each validation plan with 20000 to 20002 and each test plan with 30000 to 30002. For every plan the page offers those seeds, plus seed 0.</p>
+<p class="lead">The random choices in a walk come from a generator seeded with the plan id and a seed, so a seed always gives the same walk. With nearest first the seed only changes the order of rooms at the same distance from the door; with door first it only breaks ties; with random it changes the whole walk. Different seeds often give the same walk, and the page tells you when they do.</p>
+<p class="lead">With the default settings, <code>gnn/train.py</code> splits the plans 70 / 15 / 15 (split seed 0) and walks train plans with seeds 10000–10004, validation plans with 20000–20002 and test plans with 30000–30002. Each plan here has those seeds plus seed 0, the default of <code>simulator.explore</code>.</p>
 <p class="small">Room types: living, bedroom, bathroom, kitchen.</p>
 </section>
 </main>
@@ -151,9 +151,9 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 const FEAT=[210,7476,5913,6372,8366,8299];
 let IDX=null,CH=100;const cache=new Map();
 const NAMES=["living","bedroom","bathroom","kitchen"];
-const POL={bfs:["Nearest first","Rooms closest to the front door (fewest doors and passages away) first; ties in a seeded random order."],
-random:["Random","Any room it can walk into next, picked at random."],
-door_first:["Door first","Rooms behind a closed door before rooms already seen through a passage, since opening a door teaches it more."]};
+const POL={bfs:["Nearest first","Rooms in order of distance from the front door (number of doors and passages); equal distances in seeded random order."],
+random:["Random","A random room among those it can enter next."],
+door_first:["Door first","Rooms behind a closed door before rooms it has already seen through a passage; ties by distance from the front door."]};
 const $=id=>document.getElementById(id);
 const svg=$("svg"),NS="http://www.w3.org/2000/svg";
 let plan=null,pol="bfs",seed=0,step=0,timer=null,anim=null;
@@ -207,7 +207,7 @@ function viewOf(P,W,p){              // the View the simulator builds at snapsho
   return{step:s,nodes,state,edges,X,stubs:nodes.filter(r=>state.get(r)===2),dropped:door.size===0};
 }
 let vp=null;                         // snapshot shown as the model's view, or null for the walk
-const letter=i=>"?"+(i+1);
+const letter=i=>"?⁠"+(i+1);   // word joiner: keep "?1" on one line
 function drawView(){
   const V=viewOf(plan,cur(),vp),inV=new Set(V.nodes);
   svg.replaceChildren();
@@ -228,10 +228,10 @@ function drawView(){
 function viewText(){
   const V=viewOf(plan,cur(),vp),nm=i=>NAMES[plan.rooms[i].t];
   $("mv").hidden=false;
-  $("mvhead").textContent=`What the model gets at the ${vp} % snapshot`;
+  $("mvhead").textContent=`Model input at the ${vp} % snapshot`;
   const kinds=["door","passage","wall"];
-  $("mvsub").textContent=V.dropped?`Nothing is behind a door at this moment, so make_views() drops this snapshot: there is nothing to predict.`:
-    `Taken after visit ${V.step+1}. Only the ${V.nodes.length} rooms the robot knows are in it (circles on the plan; ?1, ?2 … are the rooms behind doors), with the ${V.edges.length} connections it knows (yellow dashed = door, thick = passage, red dotted = wall). Rooms it has not noticed are left out completely. The model has to guess the type of ${V.stubs.map(i=>letter(V.stubs.indexOf(i))).join(", ")}.`;
+  $("mvsub").textContent=V.dropped?`No room is behind a door at this point, so make_views() drops this snapshot (nothing to predict).`:
+    `After visit ${V.step+1}. The graph has ${V.nodes.length} rooms and ${V.edges.length} edges (dashed = door, thick = passage, red dotted = wall). Rooms the robot has not noticed are not in it. The model predicts the type of ${V.stubs.map(i=>letter(V.stubs.indexOf(i))).join(", ")}.`;
   $("ans").innerHTML=V.stubs.length?V.stubs.map((i,k)=>`<span>${letter(k)} = ${nm(i)}</span>`).join(""):"<span>none</span>";
   const f2=x=>x===0?"0":x===1?"1":x.toFixed(2);
   $("ft").innerHTML=`<tr><th>Room</th><th>State</th><th>Type</th><th>Entrance</th><th>Area ÷ 30</th><th>Steps ÷ 6</th><th>Fraction</th><th>All 12 numbers</th></tr>`+
@@ -289,10 +289,10 @@ function draw(robotAt){
 function text(){
   const W=cur(),st=W.steps[step],n=plan.rooms.length;
   const r=W.order[step],known=step+1+st.seen.length;
-  if(step===0)$("head").textContent=`Starts in the ${NAMES[plan.rooms[r].t]} at the front door`;
+  if(step===0)$("head").textContent=`Visit 1: ${NAMES[plan.rooms[r].t]} (entrance)`;
   else{
     const seq=legs(W).pop(),back=seq.slice(1,-1);
-    $("head").textContent=`Visit ${step+1}: into the ${NAMES[plan.rooms[r].t]}`+(back.length?`, walking back through the ${back.map(b=>NAMES[plan.rooms[b].t]).join(" and ")}`:"");
+    $("head").textContent=`Visit ${step+1}: ${NAMES[plan.rooms[r].t]}`+(back.length?` (via the ${back.map(b=>NAMES[plan.rooms[b].t]).join(" and ")})`:"");
   }
   $("why").textContent=POL[pol][1];
   $("fill").style.width=(known/n*100)+"%";
@@ -301,7 +301,7 @@ function text(){
   [25,50,75].forEach(p=>{const b=document.createElement("b");b.style.left=p+"%";b.textContent=p+"%";if(W.snap[p]!==undefined&&step>=W.snap[p])b.className="hit";$("bar").appendChild(b)});
   $("known").textContent=`Knows ${known} of ${n} rooms: ${step+1} visited, ${st.seen.length} seen. ${st.door.length} behind a door.`;
   const here=snaps.filter(([p,s])=>s===step).map(([p])=>p+" %");
-  $("snap").textContent=here.length?`Snapshot for ${here.join(" and ")} taken here`:"";
+  $("snap").textContent=here.length?`${here.join(" and ")} snapshot`:"";
   $("snaps").innerHTML=[25,50,75].filter(p=>W.snap[p]!==undefined).map(p=>`<button data-v="${p}" class="${String(vp)===String(p)?"on":""}">${p} %</button>`).join("")+
     (vp?`<button data-v="">Back to the walk</button>`:"");
   if(vp)viewText();else $("mv").hidden=true;
@@ -343,8 +343,8 @@ function seedChips(){
   $("seeds").innerHTML=S.map(([s])=>`<button data-s="${s}" aria-pressed="${s===seed}">${s}</button>`).join("");
   const same=S.filter(([s,r])=>r===runOf()&&s!==seed).map(([s])=>s);
   const k=new Set(S.map(x=>x[1])).size;
-  $("same").textContent=`Seed 0 is the demo walk; the others are the ${sp} walks gnn/train.py makes for this plan. `+
-    `With this policy the ${S.length} seeds give ${k} different walk${k>1?"s":""}`+(same.length?`; seed ${seed} walks the same as ${same.join(", ")}.`:".");
+  $("same").textContent=`Seed 0 is the simulator default; the others are the ${sp} seeds used in gnn/train.py. `+
+    `With this policy: ${k} different walk${k>1?"s":""} from ${S.length} seeds`+(same.length?`; seed ${seed} gives the same walk as ${same.join(", ")}.`:".");
 }
 function chips(){
   const i=IDX.findIndex(e=>e[0]===plan.id),pv=IDX[(i-1+IDX.length)%IDX.length],nx=IDX[(i+1)%IDX.length];
