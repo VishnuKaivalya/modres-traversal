@@ -45,7 +45,7 @@ def opening(a, b):
 def export_plan(pid, seeds):
     P = ml.load_plan(pid, ROOT)
     G = plan_from_loader(P)
-    rooms = [{"t": G.types[r.rid], "c": [r2(r.cx), r2(r.cy)],
+    rooms = [{"t": G.types[r.rid], "a": r2(G.areas[r.rid]), "c": [r2(r.cx), r2(r.cy)],
               "p": [[r2(x), r2(y)] for x, y in r.polygon.exterior.coords[:-1]]} for r in P.rooms]
     edges = [[u, v, t] for (u, v), t in sorted(G.edges.items())]
     doors = [{"r": sorted(d.rooms), "p": [[r2(x), r2(y)] for x, y in d.polygon.exterior.coords[:-1]]}

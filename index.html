@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot exploration walks</title>
-<meta name="claude:search" content="An animated floor plan where a robot explores a flat room by room. Pick a plan and an exploration policy, then play or step through the walk to see which rooms the robot has visited, which it can see through open passages and which are hidden behind doors. A progress bar marks the 25, 50 and 75 percent snapshots, seeds can be switched, any of thousands of plans can be looked up by id, and a section below explains each stage of the walk.">
+<meta name="claude:search" content="An animated floor plan where a robot explores a flat room by room. Pick a plan and an exploration policy, then play or step through the walk to see which rooms the robot has visited, which it can see through open passages and which are hidden behind doors. A progress bar marks the 25, 50 and 75 percent snapshots, each snapshot can be opened as the graph and feature table the model reads, seeds can be switched, any of thousands of plans can be looked up by id, and a section below explains each stage of the walk.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -62,6 +62,14 @@ ol li.now{outline:3px solid var(--y)}
 .steps p{margin:0;font-size:15px}
 .small{font-size:14px;color:var(--mut);max-width:70ch}
 #same{margin:0 0 10px}
+#mv{margin-top:36px;border-top:1.5px solid var(--line);padding-top:8px}
+#mv h2{font-size:clamp(24px,4vw,34px);font-weight:500;line-height:1.1;margin:16px 0 8px}
+#ans span{border:1.5px dashed var(--ink);border-radius:6px;padding:6px 12px;font-size:15px}
+table{border-collapse:collapse;font-size:14px;width:100%;min-width:640px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:500;color:var(--mut)}
+td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+#snaps button.on{background:var(--y);color:#111;border-color:#111}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
@@ -104,10 +112,22 @@ ol li.now{outline:3px solid var(--y)}
 <div class="bar" id="bar"><i id="fill"></i></div>
 <p id="known"></p>
 <div id="snap"></div>
+<div class="lab">Snapshots: show what the model gets</div>
+<div class="chips" id="snaps"></div>
 <div class="lab">Visit order</div>
 <ol id="order"></ol>
 </section>
 </div>
+
+<section id="mv" hidden>
+<h2 id="mvhead"></h2>
+<p id="mvsub" class="lead"></p>
+<div class="lab">Answers, kept apart: the model never sees these, they only score its guesses</div>
+<div class="chips" id="ans"></div>
+<div class="lab">The numbers the model reads: one row per room in the view, 12 numbers each</div>
+<div class="scroll"><table id="ft"></table></div>
+<p class="small">Columns 0–3 room type (all 0 if unknown), 4 type unknown, 5–7 state visited / seen / behind a door, 8 entrance, 9 area ÷ 30 m² (visited rooms only), 10 steps from the entrance through known doors and passages ÷ 6, 11 snapshot fraction. Same rules as <code>build_view()</code> and <code>_features()</code> in the simulator.</p>
+</section>
 
 <section class="explain">
 <h2>What's happening</h2>
@@ -168,7 +188,58 @@ function waypoints(seq){
 }
 function legs(W){const o=[];for(let i=1;i<=step;i++){const s=new Set(W.order.slice(0,i+1));o.push(route(W.order[i-1],W.order[i],s))}return o}
 
+const SNAMES=["visited","seen","behind a door"];
+function viewOf(P,W,p){              // the View the simulator builds at snapshot p
+  const s=W.snap[p],st=W.steps[s],visited=W.order.slice(0,s+1);
+  const state=new Map();visited.forEach(r=>state.set(r,0));st.seen.forEach(r=>state.set(r,1));st.door.forEach(r=>state.set(r,2));
+  const known=new Set([...visited,...st.seen]),door=new Set(st.door);
+  const nodes=[...state.keys()].sort((a,b)=>a-b);
+  const edges=[...P.edges].sort((a,b)=>a[0]-b[0]||a[1]-b[1]).filter(([u,v,t])=>
+    (known.has(u)&&known.has(v))||(t===0&&((known.has(u)&&door.has(v))||(known.has(v)&&door.has(u)))));
+  const adj=new Map(nodes.map(r=>[r,[]]));
+  edges.forEach(([u,v,t])=>{if(t<2){adj.get(u).push(v);adj.get(v).push(u)}});
+  const hops=new Map([[P.entrance,0]]),q=[P.entrance];
+  for(let i=0;i<q.length;i++)for(const b of adj.get(q[i])||[])if(!hops.has(b)){hops.set(b,hops.get(q[i])+1);q.push(b)}
+  const X=nodes.map(r=>{const f=Array(12).fill(0),sr=state.get(r);
+    if(sr===2)f[4]=1;else f[P.rooms[r].t]=1;
+    f[5+sr]=1;f[8]=r===P.entrance?1:0;if(sr===0)f[9]=P.rooms[r].a/30;
+    f[10]=(hops.get(r)||0)/6;f[11]=p/100;return f});
+  return{step:s,nodes,state,edges,X,stubs:nodes.filter(r=>state.get(r)===2),dropped:door.size===0};
+}
+let vp=null;                         // snapshot shown as the model's view, or null for the walk
+const letter=i=>"?"+(i+1);
+function drawView(){
+  const V=viewOf(plan,cur(),vp),inV=new Set(V.nodes);
+  svg.replaceChildren();
+  const defs=el("defs",{});
+  const pat=el("pattern",{id:"h",width:S*.5,height:S*.5,patternUnits:"userSpaceOnUse",patternTransform:"rotate(45)"},defs);
+  el("line",{x1:0,y1:0,x2:0,y2:S*.5,stroke:"var(--line)","stroke-width":S*.12},pat);
+  V.nodes.forEach(i=>{const r=plan.rooms[i],s=V.state.get(i);
+    if(s===2)el("polygon",{points:pts(r.p),fill:"var(--bg)"});
+    el("polygon",{points:pts(r.p),fill:s===0?"var(--vis)":s===1?"var(--con)":"url(#h)",stroke:s===2?"var(--ink)":"var(--line)","stroke-width":S*(s===2?.14:.1),"stroke-dasharray":s===2?`${S*.4} ${S*.25}`:"none"})});
+  V.edges.forEach(([u,v,t])=>{const[a,b]=[pt(plan.rooms[u].c),pt(plan.rooms[v].c)];
+    el("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:t===2?"#d92d20":"var(--y)","stroke-width":S*(t===1?.42:.24),"stroke-dasharray":t===0?`${S*.5} ${S*.3}`:t===2?`${S*.12} ${S*.3}`:"none","stroke-linecap":"round"});
+    el("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:"#111","stroke-width":S*.05,opacity:t===2?0:.6})});
+  V.nodes.forEach(i=>{const[x,y]=pt(plan.rooms[i].c),s=V.state.get(i);
+    el("circle",{cx:x,cy:y,r:S*1.05,fill:s===2?"var(--bg)":"var(--y)",stroke:"#111","stroke-width":S*.1});
+    const t=el("text",{x,y:y+S*.32,"text-anchor":"middle","font-size":S*.62,"font-weight":700,fill:s===2?"var(--ink)":"#111","font-family":"Hanken Grotesk,system-ui,sans-serif"});
+    t.textContent=s===2?letter(V.stubs.indexOf(i)):["Liv","Bed","Bath","Kit"][plan.rooms[i].t]});
+}
+function viewText(){
+  const V=viewOf(plan,cur(),vp),nm=i=>NAMES[plan.rooms[i].t];
+  $("mv").hidden=false;
+  $("mvhead").textContent=`What the model gets at the ${vp} % snapshot`;
+  const kinds=["door","passage","wall"];
+  $("mvsub").textContent=V.dropped?`Nothing is behind a door at this moment, so make_views() drops this snapshot: there is nothing to predict.`:
+    `Taken after visit ${V.step+1}. Only the ${V.nodes.length} rooms the robot knows are in it (circles on the plan; ?1, ?2 … are the rooms behind doors), with the ${V.edges.length} connections it knows (yellow dashed = door, thick = passage, red dotted = wall). Rooms it has not noticed are left out completely. The model has to guess the type of ${V.stubs.map(i=>letter(V.stubs.indexOf(i))).join(", ")}.`;
+  $("ans").innerHTML=V.stubs.length?V.stubs.map((i,k)=>`<span>${letter(k)} = ${nm(i)}</span>`).join(""):"<span>none</span>";
+  const f2=x=>x===0?"0":x===1?"1":x.toFixed(2);
+  $("ft").innerHTML=`<tr><th>Room</th><th>State</th><th>Type</th><th>Entrance</th><th>Area ÷ 30</th><th>Steps ÷ 6</th><th>Fraction</th><th>All 12 numbers</th></tr>`+
+    V.nodes.map((i,k)=>{const f=V.X[k],s=V.state.get(i);
+      return `<tr><td>${s===2?letter(V.stubs.indexOf(i)):nm(i)}</td><td>${SNAMES[s]}</td><td>${s===2?"unknown":nm(i)}</td><td>${f[8]?"yes":""}</td><td>${f2(f[9])}</td><td>${f2(f[10])}</td><td>${f2(f[11])}</td><td class="v">[${f.map(f2).join(", ")}]</td></tr>`}).join("");
+}
 function draw(robotAt){
+  if(vp){drawView();return}
   const W=cur(),st=W.steps[step];
   const vis=new Set(W.order.slice(0,step+1)),seen=new Set(st.seen),door=new Set(st.door);
   const known=r=>vis.has(r)||seen.has(r);
@@ -231,6 +302,9 @@ function text(){
   $("known").textContent=`Knows ${known} of ${n} rooms: ${step+1} visited, ${st.seen.length} seen. ${st.door.length} behind a door.`;
   const here=snaps.filter(([p,s])=>s===step).map(([p])=>p+" %");
   $("snap").textContent=here.length?`Snapshot for ${here.join(" and ")} taken here`:"";
+  $("snaps").innerHTML=[25,50,75].filter(p=>W.snap[p]!==undefined).map(p=>`<button data-v="${p}" class="${String(vp)===String(p)?"on":""}">${p} %</button>`).join("")+
+    (vp?`<button data-v="">Back to the walk</button>`:"");
+  if(vp)viewText();else $("mv").hidden=true;
   $("order").innerHTML=W.order.map((x,i)=>`<li class="${i<=step?"done":""} ${i===step?"now":""}">${i+1}${i<=step?". "+NAMES[plan.rooms[x].t]:""}</li>`).join("");
   $("slider").max=W.order.length-1;$("slider").value=step;
   $("play").textContent=timer?"Pause":step===W.order.length-1?"Replay":"Play";
@@ -241,7 +315,7 @@ function go(s,animate){
   if(!plan)return;
   const W=cur();s=Math.max(0,Math.min(W.order.length-1,s));
   if(anim){cancelAnimationFrame(anim);anim=null}
-  const from=step;step=s;text();
+  const from=step;step=s;vp=null;text();
   if(!animate||s!==from+1||still.matches){draw();return}
   const w=waypoints(legs(W).pop());
   const seg=[];let L=0;for(let i=1;i<w.length;i++){const d=Math.hypot(w[i][0]-w[i-1][0],w[i][1]-w[i-1][1]);seg.push(d);L+=d}
@@ -300,6 +374,9 @@ $("rnd").addEventListener("click",()=>show(IDX[Math.floor(Math.random()*IDX.leng
 addEventListener("hashchange",()=>{const m=location.hash.match(/^#plan-(\d+)$/);if(m&&(!plan||+m[1]!==plan.id))show(+m[1])});
 $("pols").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;pol=b.dataset.k;stop();chips();remember();go(0)});
 $("play").addEventListener("click",play);
+$("snaps").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;stop();
+  const p=b.dataset.v;if(!p){vp=null;text();draw();return}
+  go(cur().snap[p]);vp=p;text();draw();$("mv").scrollIntoView({behavior:still.matches?"auto":"smooth",block:"nearest"})});
 $("prev").addEventListener("click",()=>{stop();go(step-1)});
 $("next").addEventListener("click",()=>{stop();go(step+1,true)});
 $("slider").addEventListener("input",e=>{stop();go(+e.target.value)});
