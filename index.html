@@ -153,11 +153,11 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 {
 const FEAT=[210,7476,5913,6372,8366,8299];
 let IDX=null,CH=100;const cache=new Map();
-const DV="6";                      // data version: change it whenever data/ is regenerated, so browsers do not reuse old files
+const DV="7";                      // data version: change it whenever data/ is regenerated, so browsers do not reuse old files
 const NAMES=["living","bedroom","bathroom","kitchen"];
 const POL={bfs:["Nearest to entrance","Rooms in order of distance from the front door (number of doors and passages), fixed at the start; equal distances in seeded random order. Used for the poster results."],
 nearest_steps_here:["Fewest doors away","The room with the fewest doors and passages from where the robot stands, walking through visited rooms; ties in seeded random order."],
-nearest_metres:["Shortest walk","The room with the shortest walk in metres from where the robot stands (room centre, door, room centre), through visited rooms; the first step is measured from the front door. Ties in seeded random order."],
+nearest_metres:["Shortest walk","The room whose door is the shortest walk in metres from where the robot stands, through visited rooms. It measures to the door, not into the room, because the robot does not know what is behind it. The first step is measured from the front door. Ties in seeded random order."],
 random:["Random","A random room among those it can enter next."],
 door_first:["Door first","Rooms behind a closed door before rooms it has already seen through a passage; ties by distance from the front door."]};
 const $=id=>document.getElementById(id);
