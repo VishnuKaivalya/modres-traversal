@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot exploration walks</title>
-<meta name="claude:search" content="An animated floor plan where a robot explores a flat room by room. Pick a plan and an exploration policy, then play or step through the walk to see which rooms the robot has visited, which it can see through open passages and which are hidden behind doors. A progress bar marks the 25, 50 and 75 percent snapshots, each snapshot can be opened as the graph and node features the model gets, seeds can be switched, any of thousands of plans can be looked up by id, and a section below explains each stage of the walk.">
+<meta name="claude:search" content="An animated floor plan where a robot explores a flat room by room. Pick a plan and one of five exploration policies, then play or step through the walk to see which rooms the robot has visited, which it can see through open passages and which are hidden behind doors. A progress bar marks the 25, 50 and 75 percent snapshots, each snapshot can be opened as the graph and node features the model gets, seeds can be switched, any of thousands of plans can be looked up by id, and a section below explains each stage of the walk.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -64,6 +64,10 @@ code{white-space:nowrap}
 .steps h3{margin:0 0 6px;font-size:17px;font-weight:700}
 .steps p{margin:0;font-size:15px}
 .small{font-size:14px;color:var(--mut);max-width:70ch}
+.bars{display:grid;gap:10px;margin:16px 0;max-width:820px}
+.bars div{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 7.5em;gap:10px;align-items:center;font-size:15px}
+.bars i{display:block;height:22px;background:var(--y);border-radius:3px}
+.bars span{color:var(--mut);font-size:14px}
 #same{margin:0 0 10px}
 #mv{margin-top:36px;border-top:1.5px solid var(--line);padding-top:8px}
 #mv h2{font-size:clamp(24px,4vw,34px);font-weight:500;line-height:1.1;margin:16px 0 8px}
@@ -138,12 +142,16 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 <div class="steps">
 <div><h3>1. Start</h3><p>The robot starts in the entrance room. It knows the type and the area of every room it enters.</p></div>
 <div><h3>2. Look around</h3><p>Through an open passage it can see the next room, so it knows that room's type (grey). A closed door only tells it there is a room behind it (dashed, "?"). A wall tells it nothing.</p></div>
-<div><h3>3. Choose the next room</h3><p>It can enter any room that a visited room connects to by a door or passage. The policy picks which one. Nearest first counts doors and passages from the front door, not metres from where the robot stands. The simulator only stores the order of visits; the yellow line is drawn by this page.</p></div>
+<div><h3>3. Choose the next room</h3><p>It can enter any room that a visited room connects to by a door or passage. The policy picks which one: by steps from the front door, by steps or metres from where it stands, door first, or at random. The simulator only stores the order of visits; the yellow line is the shortest walk in metres, drawn by this page.</p></div>
 <div><h3>4. Snapshots</h3><p>The bar shows how many rooms are known (visited + seen). The simulator keeps the moments closest to 25&nbsp;%, 50&nbsp;% and 75&nbsp;%. A snapshot with at least one room behind a door becomes a view: the known part is the input, the types of the "?" rooms are the labels.</p></div>
-<div><h3>5. Training</h3><p>The models are trained on nearest-first walks by default. The other two policies are used to test them on walks they were not trained on.</p></div>
+<div><h3>5. Training</h3><p>The models on the poster are trained on "steps from door" walks. The other policies test them on walks they were not trained on. "Steps from here" and "metres from here" are new and not in those results yet.</p></div>
 </div>
+<h2>Does the policy matter?</h2>
+<p class="lead">For the models, only which rooms are still behind a door matters. "Steps from door" leaves rooms two doors deep for last, and those are often bathrooms behind a bedroom. Walking from where the robot stands changes that a lot:</p>
+<div class="bars" id="bars"></div>
+<p class="small">Share of bathrooms among the rooms behind a door at the 75&nbsp;% snapshot, and metres walked per flat. 800 random benchmark plans, seeds 0–2. At 25&nbsp;% all policies are about the same (29–30&nbsp;% bathrooms). "Metres from here" walks the least, but its walks rarely change with the seed (80&nbsp;% of views repeat across the 5 training seeds, against 50&nbsp;% for "steps from door").</p>
 <h2>Seeds</h2>
-<p class="lead">The random choices in a walk come from a generator seeded with the plan id and a seed, so a seed always gives the same walk. With nearest first the seed only changes the order of rooms at the same distance from the door; with door first it only breaks ties; with random it changes the whole walk. Different seeds often give the same walk, and the page tells you when they do.</p>
+<p class="lead">The random choices in a walk come from a generator seeded with the plan id and a seed, so a seed always gives the same walk. With random it changes the whole walk; with the other policies it only breaks ties, and in metres ties are rare, so most seeds give the same walk. Different seeds often give the same walk, and the page tells you when they do.</p>
 <p class="lead">With the default settings, <code>gnn/train.py</code> splits the plans 70 / 15 / 15 (split seed 0) and walks train plans with seeds 10000–10004, validation plans with 20000–20002 and test plans with 30000–30002. Each plan here has those seeds plus seed 0, the default of <code>simulator.explore</code>.</p>
 <p class="small">Room types: living, bedroom, bathroom, kitchen.</p>
 </section>
@@ -154,7 +162,9 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 const FEAT=[210,7476,5913,6372,8366,8299];
 let IDX=null,CH=100;const cache=new Map();
 const NAMES=["living","bedroom","bathroom","kitchen"];
-const POL={bfs:["Nearest first","Rooms in order of distance from the front door (number of doors and passages); equal distances in seeded random order."],
+const POL={bfs:["Steps from door","Nearest first: rooms in order of distance from the front door (number of doors and passages), fixed at the start; equal distances in seeded random order. Used for the poster results."],
+nearest_steps_here:["Steps from here","The room with the fewest doors and passages from where the robot stands, walking through visited rooms; ties in seeded random order."],
+nearest_metres:["Metres from here","The room with the shortest walk in metres from where the robot stands (room centre, door, room centre), through visited rooms; ties in seeded random order."],
 random:["Random","A random room among those it can enter next."],
 door_first:["Door first","Rooms behind a closed door before rooms it has already seen through a passage; ties by distance from the front door."]};
 const $=id=>document.getElementById(id);
@@ -180,9 +190,17 @@ function setup(){
 const pt=([x,y])=>[x,fy(y)];
 const pts=a=>a.map(q=>pt(q).join(",")).join(" ");
 
-function route(a,b,allowed){            // shortest walk a->b through allowed rooms
-  const prev=new Map([[a,null]]),q=[a];
-  for(let i=0;i<q.length;i++)for(const s of nbr[q[i]])if(allowed.has(s)&&!prev.has(s)){prev.set(s,q[i]);q.push(s)}
+function cost(u,v){                    // metres between two connected rooms via their door or opening
+  const a=plan.rooms[u].c,b=plan.rooms[v].c,g=gate[[u,v].sort((x,y)=>x-y).join("-")];
+  return g?Math.hypot(a[0]-g[0],a[1]-g[1])+Math.hypot(g[0]-b[0],g[1]-b[1]):Math.hypot(a[0]-b[0],a[1]-b[1]);
+}
+function route(a,b,allowed){            // shortest walk in metres a->b through allowed rooms
+  const d=new Map([[a,0]]),prev=new Map([[a,null]]),done=new Set();
+  while(true){
+    let r=null;for(const[k,x]of d)if(!done.has(k)&&(r===null||x<d.get(r)))r=k;
+    if(r===null||r===b)break;done.add(r);
+    for(const s of nbr[r])if(allowed.has(s)){const x=d.get(r)+cost(r,s);if(!d.has(s)||x<d.get(s)){d.set(s,x);prev.set(s,r)}}
+  }
   const out=[];for(let r=b;r!=null;r=prev.get(r))out.unshift(r);return out;
 }
 function waypoints(seq){
@@ -338,6 +356,8 @@ function play(){
   timer=setInterval(()=>{if(step>=cur().order.length-1){stop();return}go(step+1,true)},1700);
   text();
 }
+const CMP=[["Steps from door",73,57],["Door first",72,60],["Random",59,54],["Steps from here",42,46],["Metres from here",23,44]];
+$("bars").innerHTML=CMP.map(([n,b,m])=>`<div><b>${n}</b><i style="width:${b}%"></i><span>${b}&nbsp;% · ${m}&nbsp;m</span></div>`).join("");
 const runOf=()=>plan.walks[pol].seeds.find(s=>s[0]===seed)[1];
 const cur=()=>plan.walks[pol].runs[runOf()];
 function seedChips(){
