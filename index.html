@@ -56,7 +56,10 @@ ol li.now{outline:3px solid var(--y)}
 .explain{margin-top:44px;border-top:1.5px solid var(--line);padding-top:8px}
 .explain h2{font-size:clamp(24px,4vw,34px);font-weight:500;line-height:1.1;margin:16px 0 10px}
 .lead{max-width:70ch;font-size:17px}
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:18px 0}
+.steps{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:18px 0}
+@media(min-width:560px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1000px){.steps{grid-template-columns:repeat(5,minmax(0,1fr))}}
+code{white-space:nowrap}
 .steps div{background:var(--hid);border-radius:6px;padding:14px 16px}
 .steps h3{margin:0 0 6px;font-size:17px;font-weight:700}
 .steps p{margin:0;font-size:15px}
@@ -135,9 +138,9 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 <div class="steps">
 <div><h3>1. Start</h3><p>The robot starts in the entrance room. It knows the type and the area of every room it enters.</p></div>
 <div><h3>2. Look around</h3><p>Through an open passage it can see the next room, so it knows that room's type (grey). A closed door only tells it there is a room behind it (dashed, "?"). A wall tells it nothing.</p></div>
-<div><h3>3. Choose the next room</h3><p>It can enter any room that a visited room connects to by a door or passage. The policy picks which one. The simulator only stores the order of visits; the yellow line is the shortest way between them through visited rooms, drawn by this page.</p></div>
-<div><h3>4. Snapshots</h3><p>The bar shows how many rooms are known (visited + seen). The simulator keeps the moments closest to 25 %, 50 % and 75 %. A snapshot with at least one room behind a door becomes a view: the known part is the input, the types of the "?" rooms are the labels.</p></div>
-<div><h3>5. Training</h3><p>Training uses nearest first unless <code>--policy</code> says otherwise; <code>--test-policies</code> also tests on views from the other two policies.</p></div>
+<div><h3>3. Choose the next room</h3><p>It can enter any room that a visited room connects to by a door or passage. The policy picks which one. Nearest first counts doors and passages from the front door, not metres from where the robot stands. The simulator only stores the order of visits; the yellow line is drawn by this page.</p></div>
+<div><h3>4. Snapshots</h3><p>The bar shows how many rooms are known (visited + seen). The simulator keeps the moments closest to 25&nbsp;%, 50&nbsp;% and 75&nbsp;%. A snapshot with at least one room behind a door becomes a view: the known part is the input, the types of the "?" rooms are the labels.</p></div>
+<div><h3>5. Training</h3><p>The models are trained on nearest-first walks by default. The other two policies are used to test them on walks they were not trained on.</p></div>
 </div>
 <h2>Seeds</h2>
 <p class="lead">The random choices in a walk come from a generator seeded with the plan id and a seed, so a seed always gives the same walk. With nearest first the seed only changes the order of rooms at the same distance from the door; with door first it only breaks ties; with random it changes the whole walk. Different seeds often give the same walk, and the page tells you when they do.</p>
