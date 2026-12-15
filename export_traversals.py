@@ -67,7 +67,8 @@ def export_plan(pid, seeds):
                 runs.append(run)
             seed_run.append([seed, runs.index(run)])
         walks[pol] = {"seeds": seed_run, "runs": runs}
-    return {"id": pid, "entrance": G.entrance, "rooms": rooms, "edges": edges,
+    door = [r2(G.front_door[0]), r2(G.front_door[1])] if G.front_door else None
+    return {"id": pid, "entrance": G.entrance, "door": door, "rooms": rooms, "edges": edges,
             "doors": doors, "passages": [p for p in passages if p["s"]], "walks": walks}
 
 

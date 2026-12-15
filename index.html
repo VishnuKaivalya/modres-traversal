@@ -142,7 +142,7 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 <h2>How it works</h2>
 <p class="lead">The robot starts at the front door of a flat it does not know. It goes from room to room, and after every visit we record what it knows so far. From these partial plans the models have to predict the type of each room that is still behind a closed door.</p>
 <div class="steps">
-<div><h3>1. Start</h3><p>The robot starts in the entrance room. It knows the type and the area of every room it enters.</p></div>
+<div><h3>1. Start</h3><p>The robot comes in through the front door (yellow dot) into the entrance room. It knows the type and the area of every room it enters.</p></div>
 <div><h3>2. Look around</h3><p>Through an open passage it can see the next room, so it knows that room's type (grey). A closed door only tells it there is a room behind it (dashed, "?"). A wall tells it nothing.</p></div>
 <div><h3>3. Choose the next room</h3><p>It can enter any room that a visited room connects to by a door or passage. The policy picks which one: nearest to the entrance, fewest doors away or shortest walk from where it stands, door first, or at random. The simulator only stores the order of visits; the yellow line is the shortest walk in metres, drawn by this page.</p></div>
 <div><h3>4. Snapshots</h3><p>The bar shows how many rooms are known (visited + seen). The simulator keeps the moments closest to 25&nbsp;%, 50&nbsp;% and 75&nbsp;%. A snapshot with at least one room behind a door becomes a view: the known part is the input, the types of the "?" rooms are the labels.</p></div>
@@ -163,11 +163,11 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 {
 const FEAT=[210,7476,5913,6372,8366,8299];
 let IDX=null,CH=100;const cache=new Map();
-const DV="5p";                      // data version: change it whenever data/ is regenerated, so browsers do not reuse old files
+const DV="6";                      // data version: change it whenever data/ is regenerated, so browsers do not reuse old files
 const NAMES=["living","bedroom","bathroom","kitchen"];
 const POL={bfs:["Nearest to entrance","Rooms in order of distance from the front door (number of doors and passages), fixed at the start; equal distances in seeded random order. Used for the poster results."],
 nearest_steps_here:["Fewest doors away","The room with the fewest doors and passages from where the robot stands, walking through visited rooms; ties in seeded random order."],
-nearest_metres:["Shortest walk","The room with the shortest walk in metres from where the robot stands (room centre, door, room centre), through visited rooms; ties in seeded random order."],
+nearest_metres:["Shortest walk","The room with the shortest walk in metres from where the robot stands (room centre, door, room centre), through visited rooms; the first step is measured from the front door. Ties in seeded random order."],
 random:["Random","A random room among those it can enter next."],
 door_first:["Door first","Rooms behind a closed door before rooms it has already seen through a passage; ties by distance from the front door."]};
 const $=id=>document.getElementById(id);
@@ -265,7 +265,8 @@ function viewText(){
 function draw(robotAt){
   if(vp){drawView();return}
   const W=cur(),st=W.steps[step];
-  const vis=new Set(W.order.slice(0,step+1)),seen=new Set(st.seen),door=new Set(st.door);
+  const out=atDoor&&!!plan.door&&!robotAt;   // still outside: nothing known yet
+  const vis=new Set(out?[]:W.order.slice(0,step+1)),seen=new Set(out?[]:st.seen),door=new Set(out?[]:st.door);
   const known=r=>vis.has(r)||seen.has(r);
   svg.replaceChildren();
   const defs=el("defs",{});
@@ -280,6 +281,9 @@ function draw(robotAt){
   plan.passages.forEach(p=>{const k=known(p.r[0])&&known(p.r[1]);const[a,b]=p.s.map(pt);
     el("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:k?"var(--con)":"var(--hid)","stroke-width":S*.35,"stroke-linecap":"round"})});
   // route so far
+  if(plan.door&&!atDoor){const w=[pt(plan.door),pt(plan.rooms[plan.entrance].c)],now=step===0;   // front door -> entrance room
+    el("polyline",{points:w.map(q=>q.join(",")).join(" "),fill:"none",stroke:"var(--y)","stroke-width":S*(now?.32:.2),"stroke-linecap":"round",opacity:now?1:.75});
+    el("polyline",{points:w.map(q=>q.join(",")).join(" "),fill:"none",stroke:"#111","stroke-width":S*.06,"stroke-dasharray":`${S*.2} ${S*.2}`,opacity:.55})}
   legs(W).forEach((seq,i,all)=>{const w=waypoints(seq);
     el("polyline",{points:w.map(q=>q.join(",")).join(" "),fill:"none",stroke:"var(--y)","stroke-width":S*(i===all.length-1?.32:.2),"stroke-linejoin":"round","stroke-linecap":"round",opacity:i===all.length-1?1:.75});
     el("polyline",{points:w.map(q=>q.join(",")).join(" "),fill:"none",stroke:"#111","stroke-width":S*.06,"stroke-dasharray":`${S*.2} ${S*.2}`,opacity:.55});
@@ -298,10 +302,13 @@ function draw(robotAt){
     const t=el("text",{x,y:y+fs*.35,"text-anchor":"middle","font-size":fs,"font-weight":txt==="?"?700:500,fill:vis.has(i)?"var(--visink)":"var(--ink)","font-family":"Hanken Grotesk,system-ui,sans-serif"});
     t.textContent=txt;
   });
+  if(plan.door){const[dx,dy]=pt(plan.door);
+    el("circle",{cx:dx,cy:dy,r:S*.35,fill:"var(--y)",stroke:"#111","stroke-width":S*.08});
+    const ft=el("text",{x:dx,y:dy+S*1.25,"text-anchor":"middle","font-size":S*.7,"font-weight":700,fill:"var(--ink)","font-family":"Hanken Grotesk,system-ui,sans-serif"});ft.textContent="front door"}
   const ent=pt(plan.rooms[plan.entrance].c);
   const et=el("text",{x:ent[0],y:ent[1]+S*1.6,"text-anchor":"middle","font-size":S*.75,fill:vis.has(plan.entrance)?"var(--visink)":"var(--ink)",opacity:.8,"font-family":"Hanken Grotesk,system-ui,sans-serif"});et.textContent="entrance";
   // robot
-  const R=robotAt||pt(plan.rooms[W.order[step]].c);
+  const R=robotAt||pt(atDoor&&plan.door?plan.door:plan.rooms[W.order[step]].c);
   const g=el("g",{id:"bot",transform:`translate(${R[0]},${R[1]-S*2.1})`});
   el("ellipse",{cx:0,cy:S*2.1,rx:S*.7,ry:S*.22,fill:"#000",opacity:.25},g);
   el("rect",{x:-S*.62,y:-S*.55,width:S*1.24,height:S*1.15,rx:S*.3,fill:"var(--y)",stroke:"#111","stroke-width":S*.1},g);
@@ -313,19 +320,20 @@ function draw(robotAt){
 function text(){
   const W=cur(),st=W.steps[step],n=plan.rooms.length;
   const r=W.order[step],known=step+1+st.seen.length;
-  if(step===0)$("head").textContent=`Visit 1: ${NAMES[plan.rooms[r].t]} (entrance)`;
+  if(atDoor)$("head").textContent="At the front door. Press Play to go in.";
+  else if(step===0)$("head").textContent=`Visit 1: ${NAMES[plan.rooms[r].t]} (entrance)`;
   else{
     const seq=legs(W).pop(),back=seq.slice(1,-1);
     $("head").textContent=`Visit ${step+1}: ${NAMES[plan.rooms[r].t]}`+(back.length?` (via the ${back.map(b=>NAMES[plan.rooms[b].t]).join(" and ")})`:"");
   }
   $("why").textContent=POL[pol][1];
-  $("fill").style.width=(known/n*100)+"%";
+  $("fill").style.width=(atDoor?0:known/n*100)+"%";
   const snaps=Object.entries(W.snap);
   $("bar").querySelectorAll("b").forEach(b=>b.remove());
   [25,50,75].forEach(p=>{const b=document.createElement("b");b.style.left=p+"%";b.textContent=p+"%";if(W.snap[p]!==undefined&&step>=W.snap[p])b.className="hit";$("bar").appendChild(b)});
-  $("known").textContent=`Knows ${known} of ${n} rooms: ${step+1} visited, ${st.seen.length} seen. ${st.door.length} behind a door.`;
+  $("known").textContent=atDoor?`Knows 0 of ${n} rooms.`:`Knows ${known} of ${n} rooms: ${step+1} visited, ${st.seen.length} seen. ${st.door.length} behind a door.`;
   const here=snaps.filter(([p,s])=>s===step).map(([p])=>p+" %");
-  $("snap").textContent=here.length?`${here.join(" and ")} snapshot`:"";
+  $("snap").textContent=here.length&&!atDoor?`${here.join(" and ")} snapshot`:"";
   $("snaps").innerHTML=[25,50,75].filter(p=>W.snap[p]!==undefined).map(p=>`<button data-v="${p}" class="${String(vp)===String(p)?"on":""}">${p} %</button>`).join("")+
     (vp?`<button data-v="">Back to the walk</button>`:"");
   if(vp)viewText();else $("mv").hidden=true;
@@ -335,31 +343,41 @@ function text(){
 }
 
 const still=matchMedia("(prefers-reduced-motion: reduce)");
-function go(s,animate){
+let atDoor=true;                      // before the first move: the robot waits at the front door
+function animate(w,done){              // move the robot along screen points w
+  if(still.matches){draw();done&&done();return}
+  const seg=[];let len=0;for(let i=1;i<w.length;i++){const d=Math.hypot(w[i][0]-w[i-1][0],w[i][1]-w[i-1][1]);seg.push(d);len+=d}
+  const dur=500+len*60,t0=performance.now();
+  const tick=now=>{
+    let k=Math.min(1,(now-t0)/dur),d=k*len,i=0;while(i<seg.length-1&&d>seg[i]){d-=seg[i];i++}
+    const f=seg[i]?Math.min(1,d/seg[i]):1,p=[w[i][0]+(w[i+1]?w[i+1][0]-w[i][0]:0)*f,w[i][1]+(w[i+1]?w[i+1][1]-w[i][1]:0)*f];
+    draw(p);anim=k<1?requestAnimationFrame(tick):null;if(k>=1&&done)done();
+  };
+  anim=requestAnimationFrame(tick);
+}
+function go(s,animated){
   if(!plan)return;
   const W=cur();s=Math.max(0,Math.min(W.order.length-1,s));
   if(anim){cancelAnimationFrame(anim);anim=null}
-  const from=step;step=s;vp=null;text();
-  if(!animate||s!==from+1||still.matches){draw();return}
-  const w=waypoints(legs(W).pop());
-  const seg=[];let L=0;for(let i=1;i<w.length;i++){const d=Math.hypot(w[i][0]-w[i-1][0],w[i][1]-w[i-1][1]);seg.push(d);L+=d}
-  const dur=500+L*60,t0=performance.now();
-  const tick=now=>{
-    let k=Math.min(1,(now-t0)/dur),d=k*L,i=0;while(i<seg.length-1&&d>seg[i]){d-=seg[i];i++}
-    const f=seg[i]?Math.min(1,d/seg[i]):1,p=[w[i][0]+(w[i+1]?w[i+1][0]-w[i][0]:0)*f,w[i][1]+(w[i+1]?w[i+1][1]-w[i][1]:0)*f];
-    draw(p);anim=k<1?requestAnimationFrame(tick):null;
-  };
-  anim=requestAnimationFrame(tick);
+  const from=step;step=s;vp=null;atDoor=s===0&&!!plan.door;text();
+  if(!animated||s!==from+1){draw();return}
+  animate(waypoints(legs(W).pop()));
+}
+function advance(){                    // one step forward: into the entrance room first, then the next visit
+  if(!plan)return;
+  if(atDoor){if(anim){cancelAnimationFrame(anim);anim=null}
+    atDoor=false;text();animate([pt(plan.door),pt(plan.rooms[plan.entrance].c)]);return}
+  go(step+1,true);
 }
 function stop(){clearInterval(timer);timer=null;if(plan)text()}
 function play(){
   if(!plan)return;
   if(timer){stop();return}
-  const W=cur();if(step>=W.order.length-1)go(0);
-  timer=setInterval(()=>{if(step>=cur().order.length-1){stop();return}go(step+1,true)},1700);
-  text();
+  if(step>=cur().order.length-1)go(0);
+  timer=setInterval(()=>{if(!atDoor&&step>=cur().order.length-1){stop();return}advance()},1700);
+  advance();text();
 }
-const CMP=[["Nearest to entrance",73,57],["Door first",72,60],["Random",59,54],["Fewest doors away",42,46],["Shortest walk",23,44]];
+const CMP=[["Nearest to entrance",73,57],["Door first",72,60],["Random",59,54],["Fewest doors away",42,46],["Shortest walk",24,44]];
 $("bars").innerHTML=CMP.map(([n,b,m])=>`<div><b>${n}</b><i style="width:${b}%"></i><span>${b}&nbsp;% · ${m}&nbsp;m</span></div>`).join("");
 const runOf=()=>plan.walks[pol].seeds.find(s=>s[0]===seed)[1];
 const cur=()=>plan.walks[pol].runs[runOf()];
@@ -410,9 +428,9 @@ $("snaps").addEventListener("click",e=>{const b=e.target.closest("button[data-v]
   const p=b.dataset.v;if(!p){vp=null;text();draw();return}
   go(cur().snap[p]);vp=p;text();draw();$("mv").scrollIntoView({behavior:still.matches?"auto":"smooth",block:"nearest"})});
 $("prev").addEventListener("click",()=>{stop();go(step-1)});
-$("next").addEventListener("click",()=>{stop();go(step+1,true)});
+$("next").addEventListener("click",()=>{stop();advance()});
 $("slider").addEventListener("input",e=>{stop();go(+e.target.value)});
-document.addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;if(e.key==="ArrowRight"){stop();go(step+1,true)}if(e.key==="ArrowLeft"){stop();go(step-1)}});
+document.addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;if(e.key==="ArrowRight"){stop();advance()}if(e.key==="ArrowLeft"){stop();go(step-1)}});
 $("head").textContent="Loading plans…";
 fetch(`data/index.json?v=${DV}`).then(r=>r.json()).then(d=>{
   IDX=d.plans;CH=d.chunk;$("count").textContent=`(${IDX.length.toLocaleString()} to choose from)`;
