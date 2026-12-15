@@ -143,7 +143,7 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 <div><h3>5. Training</h3><p>The models on the poster are trained on "nearest to entrance" walks. The other policies test them on walks they were not trained on. "Fewest doors away" and "Shortest walk" are new and not in those results yet.</p></div>
 </div>
 <h2>Seeds</h2>
-<p class="lead">The random choices in a walk come from a generator seeded with the plan id and a seed, so a seed always gives the same walk. With random it changes the whole walk; with the other policies it only breaks ties, and in metres ties are rare, so most seeds give the same walk. Different seeds often give the same walk, and the page tells you when they do.</p>
+<p class="lead">The random choices in a walk come from a generator seeded with the plan id and a seed, so a seed always gives the same walk. With random it changes the whole walk; with the other policies it only breaks ties, and in metres ties are rare. So different seeds often give the same walk; the page tells you when they do.</p>
 <p class="lead">With the default settings, <code>gnn/train.py</code> splits the plans 70 / 15 / 15 (split seed 0) and walks train plans with seeds 10000–10004, validation plans with 20000–20002 and test plans with 30000–30002. Each plan here has those seeds plus seed 0, the default of <code>simulator.explore</code>.</p>
 <p class="small">Room types: living, bedroom, bathroom, kitchen.</p>
 </section>
@@ -155,11 +155,11 @@ const FEAT=[210,7476,5913,6372,8366,8299];
 let IDX=null,CH=100;const cache=new Map();
 const DV="7";                      // data version: change it whenever data/ is regenerated, so browsers do not reuse old files
 const NAMES=["living","bedroom","bathroom","kitchen"];
-const POL={bfs:["Nearest to entrance","Rooms in order of distance from the front door (number of doors and passages), fixed at the start; equal distances in seeded random order. Used for the poster results."],
+const POL={bfs:["Nearest to entrance","Rooms in order of distance from the entrance room (number of doors and passages), fixed at the start; equal distances in seeded random order. Used for the poster results."],
 nearest_steps_here:["Fewest doors away","The room with the fewest doors and passages from where the robot stands, walking through visited rooms; ties in seeded random order."],
 nearest_metres:["Shortest walk","The room whose door is the shortest walk in metres from where the robot stands, through visited rooms. It measures to the door, not into the room, because the robot does not know what is behind it. The first step is measured from the front door. Ties in seeded random order."],
 random:["Random","A random room among those it can enter next."],
-door_first:["Door first","Rooms behind a closed door before rooms it has already seen through a passage; ties by distance from the front door."]};
+door_first:["Door first","Rooms behind a closed door before rooms it has already seen through a passage; ties by distance from the entrance room."]};
 const $=id=>document.getElementById(id);
 const svg=$("svg"),NS="http://www.w3.org/2000/svg";
 let plan=null,pol="bfs",seed=0,step=0,timer=null,anim=null;
