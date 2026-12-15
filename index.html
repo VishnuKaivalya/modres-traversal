@@ -111,8 +111,6 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 <div class="chips" id="plans"></div>
 <div class="lab">How the robot picks the next room</div>
 <div class="chips" id="pols"></div>
-<div class="lab">Also used in Figure 2 of the poster</div>
-<div class="chips" id="pols2"></div>
 <div class="lab">Seed <span id="split"></span></div>
 <div class="chips" id="seeds"></div>
 <p id="same" class="small"></p>
@@ -433,8 +431,7 @@ function chips(){
   $("plans").innerHTML=`<button data-p="${pv[0]}" aria-label="Previous plan">‹ ${pv[0]}</button><button aria-pressed="true">Plan ${plan.id} · ${plan.rooms.length} rooms</button><button data-p="${nx[0]}" aria-label="Next plan">${nx[0]} ›</button>`+
     FEAT.filter(f=>f!==plan.id).map(f=>`<button data-p="${f}">${f}</button>`).join("");
   const pb=k=>`<button data-k="${k}" aria-pressed="${k===pol}">${POL[k][0]}</button>`;
-  $("pols").innerHTML=["bfs","nearest_steps_here","nearest_metres"].map(pb).join("");
-  $("pols2").innerHTML=["door_first","random"].map(pb).join("");
+  $("pols").innerHTML=["bfs","nearest_steps_here","nearest_metres","door_first","random"].map(pb).join("");
   seedChips();
 }
 function remember(){try{localStorage.setItem("walk-sel",JSON.stringify({p:plan.id,pol}))}catch(e){}}
@@ -460,7 +457,7 @@ addEventListener("hashchange",()=>{const m=location.hash.match(/^#plan-(\d+)$/);
 const pickPol=e=>{const b=e.target.closest("button");if(!b)return;
   if(!plan.walks[b.dataset.k]){$("msg").textContent="This plan's data is out of date in your browser. Reload the page.";return}
   pol=b.dataset.k;stop();chips();remember();go(0)};
-$("pols").addEventListener("click",pickPol);$("pols2").addEventListener("click",pickPol);
+$("pols").addEventListener("click",pickPol);
 $("play").addEventListener("click",play);
 $("snaps").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;stop();
   const p=b.dataset.v;if(!p){vp=null;text();draw();return}
