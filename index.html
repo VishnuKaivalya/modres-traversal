@@ -64,10 +64,6 @@ code{white-space:nowrap}
 .steps h3{margin:0 0 6px;font-size:17px;font-weight:700}
 .steps p{margin:0;font-size:15px}
 .small{font-size:14px;color:var(--mut);max-width:70ch}
-.bars{display:grid;gap:10px;margin:16px 0;max-width:820px}
-.bars div{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 7.5em;gap:10px;align-items:center;font-size:15px}
-.bars i{display:block;height:22px;background:var(--y);border-radius:3px}
-.bars span{color:var(--mut);font-size:14px}
 #same{margin:0 0 10px}
 #mv{margin-top:36px;border-top:1.5px solid var(--line);padding-top:8px}
 #mv h2{font-size:clamp(24px,4vw,34px);font-weight:500;line-height:1.1;margin:16px 0 8px}
@@ -146,10 +142,6 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 <div><h3>4. Snapshots</h3><p>The bar shows how many rooms are known (visited + seen). The simulator keeps the moments closest to 25&nbsp;%, 50&nbsp;% and 75&nbsp;%. A snapshot with at least one room behind a door becomes a view: the known part is the input, the types of the "?" rooms are the labels.</p></div>
 <div><h3>5. Training</h3><p>The models on the poster are trained on "nearest to entrance" walks. The other policies test them on walks they were not trained on. "Fewest doors away" and "Shortest walk" are new and not in those results yet.</p></div>
 </div>
-<h2>Does the policy matter?</h2>
-<p class="lead">For the models, only which rooms are still behind a door matters. "Nearest to entrance" leaves rooms two doors deep for last, and those are often bathrooms behind a bedroom. Walking from where the robot stands changes that a lot:</p>
-<div class="bars" id="bars"></div>
-<p class="small">Share of bathrooms among the rooms behind a door at the 75&nbsp;% snapshot, and metres walked per flat. 800 random benchmark plans, seeds 0–2. At 25&nbsp;% all policies are about the same (29–30&nbsp;% bathrooms). "Shortest walk" walks the least, but its walks rarely change with the seed (80&nbsp;% of views repeat across the 5 training seeds, against 50&nbsp;% for "nearest to entrance").</p>
 <h2>Seeds</h2>
 <p class="lead">The random choices in a walk come from a generator seeded with the plan id and a seed, so a seed always gives the same walk. With random it changes the whole walk; with the other policies it only breaks ties, and in metres ties are rare, so most seeds give the same walk. Different seeds often give the same walk, and the page tells you when they do.</p>
 <p class="lead">With the default settings, <code>gnn/train.py</code> splits the plans 70 / 15 / 15 (split seed 0) and walks train plans with seeds 10000–10004, validation plans with 20000–20002 and test plans with 30000–30002. Each plan here has those seeds plus seed 0, the default of <code>simulator.explore</code>.</p>
@@ -413,8 +405,6 @@ function play(){
   timer=setInterval(()=>{if(!atDoor&&step>=cur().order.length-1){stop();return}advance()},1700);
   advance();text();
 }
-const CMP=[["Nearest to entrance",73,57],["Door first",72,60],["Random",59,54],["Fewest doors away",42,46],["Shortest walk",24,44]];
-$("bars").innerHTML=CMP.map(([n,b,m])=>`<div><b>${n}</b><i style="width:${b}%"></i><span>${b}&nbsp;% · ${m}&nbsp;m</span></div>`).join("");
 const runOf=()=>plan.walks[pol].seeds.find(s=>s[0]===seed)[1];
 const cur=()=>plan.walks[pol].runs[runOf()];
 function seedChips(){
