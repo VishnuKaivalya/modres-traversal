@@ -109,8 +109,10 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 <form id="find" class="find"><input id="pid" type="number" inputmode="numeric" min="0" placeholder="Plan id, e.g. 210" aria-label="Plan id"><button>Show</button><button type="button" id="rnd">Random</button></form>
 <p id="msg" role="status"></p>
 <div class="chips" id="plans"></div>
-<div class="lab">Policy: how the robot picks the next room</div>
+<div class="lab">How the robot picks the next room</div>
 <div class="chips" id="pols"></div>
+<div class="lab">Also used in Figure 2 of the poster</div>
+<div class="chips" id="pols2"></div>
 <div class="lab">Seed <span id="split"></span></div>
 <div class="chips" id="seeds"></div>
 <p id="same" class="small"></p>
@@ -142,14 +144,14 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 <div class="steps">
 <div><h3>1. Start</h3><p>The robot starts in the entrance room. It knows the type and the area of every room it enters.</p></div>
 <div><h3>2. Look around</h3><p>Through an open passage it can see the next room, so it knows that room's type (grey). A closed door only tells it there is a room behind it (dashed, "?"). A wall tells it nothing.</p></div>
-<div><h3>3. Choose the next room</h3><p>It can enter any room that a visited room connects to by a door or passage. The policy picks which one: by steps from the front door, by steps or metres from where it stands, door first, or at random. The simulator only stores the order of visits; the yellow line is the shortest walk in metres, drawn by this page.</p></div>
+<div><h3>3. Choose the next room</h3><p>It can enter any room that a visited room connects to by a door or passage. The policy picks which one: nearest to the entrance, fewest doors away or shortest walk from where it stands, door first, or at random. The simulator only stores the order of visits; the yellow line is the shortest walk in metres, drawn by this page.</p></div>
 <div><h3>4. Snapshots</h3><p>The bar shows how many rooms are known (visited + seen). The simulator keeps the moments closest to 25&nbsp;%, 50&nbsp;% and 75&nbsp;%. A snapshot with at least one room behind a door becomes a view: the known part is the input, the types of the "?" rooms are the labels.</p></div>
-<div><h3>5. Training</h3><p>The models on the poster are trained on "steps from door" walks. The other policies test them on walks they were not trained on. "Steps from here" and "metres from here" are new and not in those results yet.</p></div>
+<div><h3>5. Training</h3><p>The models on the poster are trained on "nearest to entrance" walks. The other policies test them on walks they were not trained on. "Fewest doors away" and "Shortest walk" are new and not in those results yet.</p></div>
 </div>
 <h2>Does the policy matter?</h2>
-<p class="lead">For the models, only which rooms are still behind a door matters. "Steps from door" leaves rooms two doors deep for last, and those are often bathrooms behind a bedroom. Walking from where the robot stands changes that a lot:</p>
+<p class="lead">For the models, only which rooms are still behind a door matters. "Nearest to entrance" leaves rooms two doors deep for last, and those are often bathrooms behind a bedroom. Walking from where the robot stands changes that a lot:</p>
 <div class="bars" id="bars"></div>
-<p class="small">Share of bathrooms among the rooms behind a door at the 75&nbsp;% snapshot, and metres walked per flat. 800 random benchmark plans, seeds 0–2. At 25&nbsp;% all policies are about the same (29–30&nbsp;% bathrooms). "Metres from here" walks the least, but its walks rarely change with the seed (80&nbsp;% of views repeat across the 5 training seeds, against 50&nbsp;% for "steps from door").</p>
+<p class="small">Share of bathrooms among the rooms behind a door at the 75&nbsp;% snapshot, and metres walked per flat. 800 random benchmark plans, seeds 0–2. At 25&nbsp;% all policies are about the same (29–30&nbsp;% bathrooms). "Shortest walk" walks the least, but its walks rarely change with the seed (80&nbsp;% of views repeat across the 5 training seeds, against 50&nbsp;% for "nearest to entrance").</p>
 <h2>Seeds</h2>
 <p class="lead">The random choices in a walk come from a generator seeded with the plan id and a seed, so a seed always gives the same walk. With random it changes the whole walk; with the other policies it only breaks ties, and in metres ties are rare, so most seeds give the same walk. Different seeds often give the same walk, and the page tells you when they do.</p>
 <p class="lead">With the default settings, <code>gnn/train.py</code> splits the plans 70 / 15 / 15 (split seed 0) and walks train plans with seeds 10000–10004, validation plans with 20000–20002 and test plans with 30000–30002. Each plan here has those seeds plus seed 0, the default of <code>simulator.explore</code>.</p>
@@ -161,10 +163,11 @@ td.v{font-family:ui-monospace,Consolas,monospace;font-size:13px}
 {
 const FEAT=[210,7476,5913,6372,8366,8299];
 let IDX=null,CH=100;const cache=new Map();
+const DV="5p";                      // data version: change it whenever data/ is regenerated, so browsers do not reuse old files
 const NAMES=["living","bedroom","bathroom","kitchen"];
-const POL={bfs:["Steps from door","Nearest first: rooms in order of distance from the front door (number of doors and passages), fixed at the start; equal distances in seeded random order. Used for the poster results."],
-nearest_steps_here:["Steps from here","The room with the fewest doors and passages from where the robot stands, walking through visited rooms; ties in seeded random order."],
-nearest_metres:["Metres from here","The room with the shortest walk in metres from where the robot stands (room centre, door, room centre), through visited rooms; ties in seeded random order."],
+const POL={bfs:["Nearest to entrance","Rooms in order of distance from the front door (number of doors and passages), fixed at the start; equal distances in seeded random order. Used for the poster results."],
+nearest_steps_here:["Fewest doors away","The room with the fewest doors and passages from where the robot stands, walking through visited rooms; ties in seeded random order."],
+nearest_metres:["Shortest walk","The room with the shortest walk in metres from where the robot stands (room centre, door, room centre), through visited rooms; ties in seeded random order."],
 random:["Random","A random room among those it can enter next."],
 door_first:["Door first","Rooms behind a closed door before rooms it has already seen through a passage; ties by distance from the front door."]};
 const $=id=>document.getElementById(id);
@@ -356,7 +359,7 @@ function play(){
   timer=setInterval(()=>{if(step>=cur().order.length-1){stop();return}go(step+1,true)},1700);
   text();
 }
-const CMP=[["Steps from door",73,57],["Door first",72,60],["Random",59,54],["Steps from here",42,46],["Metres from here",23,44]];
+const CMP=[["Nearest to entrance",73,57],["Door first",72,60],["Random",59,54],["Fewest doors away",42,46],["Shortest walk",23,44]];
 $("bars").innerHTML=CMP.map(([n,b,m])=>`<div><b>${n}</b><i style="width:${b}%"></i><span>${b}&nbsp;% · ${m}&nbsp;m</span></div>`).join("");
 const runOf=()=>plan.walks[pol].seeds.find(s=>s[0]===seed)[1];
 const cur=()=>plan.walks[pol].runs[runOf()];
@@ -373,7 +376,9 @@ function chips(){
   const i=IDX.findIndex(e=>e[0]===plan.id),pv=IDX[(i-1+IDX.length)%IDX.length],nx=IDX[(i+1)%IDX.length];
   $("plans").innerHTML=`<button data-p="${pv[0]}" aria-label="Previous plan">‹ ${pv[0]}</button><button aria-pressed="true">Plan ${plan.id} · ${plan.rooms.length} rooms</button><button data-p="${nx[0]}" aria-label="Next plan">${nx[0]} ›</button>`+
     FEAT.filter(f=>f!==plan.id).map(f=>`<button data-p="${f}">${f}</button>`).join("");
-  $("pols").innerHTML=Object.keys(POL).map(k=>`<button data-k="${k}" aria-pressed="${k===pol}">${POL[k][0]}</button>`).join("");
+  const pb=k=>`<button data-k="${k}" aria-pressed="${k===pol}">${POL[k][0]}</button>`;
+  $("pols").innerHTML=["bfs","nearest_steps_here","nearest_metres"].map(pb).join("");
+  $("pols2").innerHTML=["door_first","random"].map(pb).join("");
   seedChips();
 }
 function remember(){try{localStorage.setItem("walk-sel",JSON.stringify({p:plan.id,pol}))}catch(e){}}
@@ -384,9 +389,10 @@ async function show(id){
   stop();$("msg").textContent=`Loading plan ${id}…`;
   const k=Math.floor(id/CH);
   try{
-    if(!cache.has(k)){const r=await fetch(`data/c${k}.json`);if(!r.ok)throw new Error(r.status);cache.set(k,await r.json())}
+    if(!cache.has(k)){const r=await fetch(`data/c${k}.json?v=${DV}`);if(!r.ok)throw new Error(r.status);cache.set(k,await r.json())}
   }catch(err){$("msg").textContent="Could not load that plan. Check the connection and try again.";return}
   plan=cache.get(k).find(p=>p.id===id);$("msg").textContent="";$("pid").value="";
+  if(!plan.walks[pol])pol="bfs";
   if(!plan.walks[pol].seeds.some(s=>s[0]===seed))seed=0;
   setup();chips();remember();go(0);
   if(location.hash!=="#plan-"+id)history.replaceState(null,"","#plan-"+id);
@@ -395,7 +401,10 @@ $("plans").addEventListener("click",e=>{const b=e.target.closest("button[data-p]
 $("find").addEventListener("submit",e=>{e.preventDefault();const v=$("pid").value.trim();if(v!=="")show(+v)});
 $("rnd").addEventListener("click",()=>show(IDX[Math.floor(Math.random()*IDX.length)][0]));
 addEventListener("hashchange",()=>{const m=location.hash.match(/^#plan-(\d+)$/);if(m&&(!plan||+m[1]!==plan.id))show(+m[1])});
-$("pols").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;pol=b.dataset.k;stop();chips();remember();go(0)});
+const pickPol=e=>{const b=e.target.closest("button");if(!b)return;
+  if(!plan.walks[b.dataset.k]){$("msg").textContent="This plan's data is out of date in your browser. Reload the page.";return}
+  pol=b.dataset.k;stop();chips();remember();go(0)};
+$("pols").addEventListener("click",pickPol);$("pols2").addEventListener("click",pickPol);
 $("play").addEventListener("click",play);
 $("snaps").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;stop();
   const p=b.dataset.v;if(!p){vp=null;text();draw();return}
@@ -405,7 +414,7 @@ $("next").addEventListener("click",()=>{stop();go(step+1,true)});
 $("slider").addEventListener("input",e=>{stop();go(+e.target.value)});
 document.addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;if(e.key==="ArrowRight"){stop();go(step+1,true)}if(e.key==="ArrowLeft"){stop();go(step-1)}});
 $("head").textContent="Loading plans…";
-fetch("data/index.json").then(r=>r.json()).then(d=>{
+fetch(`data/index.json?v=${DV}`).then(r=>r.json()).then(d=>{
   IDX=d.plans;CH=d.chunk;$("count").textContent=`(${IDX.length.toLocaleString()} to choose from)`;
   const m=location.hash.match(/^#plan-(\d+)$/);
   show(m&&IDX.some(e=>e[0]===+m[1])?+m[1]:IDX.some(e=>e[0]===saved.p)?saved.p:7476);
